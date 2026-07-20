@@ -171,6 +171,31 @@ def fig_calibration(y, preds: dict, name="04_decile_calibration.png") -> None:
     _save(fig, name)
 
 
+def fig_profit(y, preds: dict, econ, name="05_campaign_profit.png") -> None:
+    """Realised campaign profit against contact depth, with each model's own
+    threshold-rule decision marked. The gap between a model's marker and its
+    own curve peak is the money its miscalibration costs."""
+    fig, ax = plt.subplots(figsize=(7.6, 4.8))
+    for (label, p), col in zip(preds.items(), [S1, S2, S3]):
+        c = econ.profit_curve(y, p)
+        ax.plot(c.contact_pct, c.profit / 1000, color=col, lw=2, zorder=3, label=label)
+        t = econ.threshold_policy(y, np.asarray(p))
+        ax.plot(t["contact_pct"], t["profit"] / 1000, "o", color=col, ms=9,
+                markeredgecolor=SURFACE, markeredgewidth=2, zorder=5)
+    ax.axhline(0, color=BASELINE, lw=1.2, zorder=1)
+    # Headroom so the explanatory note clears the curves.
+    top = max(econ.profit_curve(y, p).profit.max() for p in preds.values()) / 1000
+    ax.set_ylim(top=top * 1.18)
+    ax.set_xlabel("% of cohort contacted")
+    ax.set_ylabel("realised campaign profit (GBP thousands)")
+    ax.legend(frameon=False, loc="lower center", fontsize=9, labelcolor=INK_2)
+    ax.text(0.02, 0.96, "markers = each model's own threshold-rule decision",
+            transform=ax.transAxes, color=INK_2, fontsize=8.5, va="top")
+    _finish(ax, "Targeting adds ~GBP 2.3k on a GBP 42k campaign",
+            "Curves nearly coincide; where models differ is WHERE they stop")
+    _save(fig, name)
+
+
 def make_all(summary, target, btyd, oof, labels, rfm, y, lb) -> None:
     from . import segmentation as seg
     from . import models as M
@@ -180,7 +205,10 @@ def make_all(summary, target, btyd, oof, labels, rfm, y, lb) -> None:
         "GBM Tweedie": np.asarray(oof),
         "past 12m revenue": M.baseline_past_revenue(summary),
     }
+    from . import economics as econ
+
     fig_gains(y, preds)
     fig_segments(seg.profile(rfm, labels, target))
     fig_palive(summary, btyd)
     fig_calibration(y, preds)
+    fig_profit(y, preds, econ)

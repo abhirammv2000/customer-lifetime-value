@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from src import config as C
+from src import economics as econ
 from src import evaluate as ev
 from src import models as M
 from src import segmentation as seg
@@ -131,11 +132,38 @@ def main() -> None:
     print(ev.gains_table(y, oof).to_string())
 
     # ---------------------------------------------------------------- 7
-    banner("7. PERSIST")
+    banner("7. THE DECISION: WHO DO WE CONTACT, AND IS IT WORTH IT?")
+    p_churn, auc = M.fit_predict_churn_oof(X, target.active_holdout.to_numpy())
+    print(f"Churn propensity model (needed for the value-at-risk policy): AUC {auc:.3f}")
+    print(f"\nScenario: {econ.GROSS_MARGIN:.0%} margin, GBP {econ.CONTACT_COST:.2f} per contact, "
+          f"{econ.UPLIFT:.0%} assumed uplift")
+    print(f"  -> break-even predicted value = GBP {econ.breakeven_value():.0f}")
+    print("  Margin/cost/uplift are ASSUMED scenario parameters, not estimated from")
+    print("  this data. Realised revenue inside the contacted set is measured.")
+
+    econ_preds = {
+        "GBM Tweedie": oof,
+        "past 12m revenue": M.baseline_past_revenue(summary),
+        "BG/NBD + Gamma-Gamma": btyd.clv.to_numpy(),
+    }
+    print("\n--- Threshold rule: contact iff pred x margin x uplift > cost ---")
+    print("(consumes the LEVEL of predictions, so miscalibration is punished)")
+    print(econ.compare_threshold_policies(y, econ_preds).to_string())
+
+    print("\n--- Top-k rule: contact the best k (consumes ranking only) ---")
+    print(econ.compare_policies(
+        y, {**econ_preds, "value-at-risk": econ.value_at_risk_score(oof, p_churn)}
+    ).to_string())
+
+    print("\n--- Sensitivity of the GBM policy to the assumed parameters ---")
+    print(econ.sensitivity(y, oof).to_string(index=False))
+
+    # ---------------------------------------------------------------- 8
+    banner("8. PERSIST")
     preds = pd.DataFrame({
         "clv_btyd": btyd.clv, "p_alive": btyd.p_alive,
         "exp_transactions": btyd.exp_transactions, "exp_order_value": btyd.exp_order_value,
-        "clv_gbm": oof, "cluster": labels, "rfm_segment": scored.rfm_segment,
+        "clv_gbm": oof, "p_churn": p_churn, "cluster": labels, "rfm_segment": scored.rfm_segment,
         "rfm_score": scored.rfm_score,
         "actual_holdout_revenue": target.revenue_holdout,
         "returned_in_holdout": target.active_holdout,

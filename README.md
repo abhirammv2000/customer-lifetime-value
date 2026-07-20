@@ -1,111 +1,171 @@
 # Customer Lifetime Value — UCI Online Retail II
 
-Predict the revenue each customer generates over the **next 365 days**, and check
-whether the standard CLV toolkit actually beats the trivial thing a business
-already does. RFM segmentation is included as a *component* of this project, not
-as a standalone deliverable — the reasoning is in [Segmentation](#segmentation-as-a-component).
+Predict the revenue each customer generates over the **next 365 days**, decide
+who to contact with it, and check honestly whether any of it beats the trivial
+thing a business already does. RFM segmentation is included as a *component*,
+not a standalone deliverable — reasoning in [Segmentation](#segmentation-as-a-component).
 
 **Dataset:** UCI Online Retail II — a UK online gift retailer, 1,067,371 line
 items, Dec 2009 → Dec 2011. Chosen over Olist specifically because it has a real
 repeat-purchase rate: **63% of the cohort buys again in the holdout year**, versus
 Olist's ~3%, which makes buy-till-you-die modelling meaningless there.
 
-## Headline result
+---
+
+## The short version
+
+1. **BG/NBD + Gamma-Gamma loses to "assume next year looks like last year."** Not
+   marginally, and not by chance: it loses at **7 of 7** rolling origins (sign
+   test p=0.016).
+2. **The GBM's win over that same baseline is not statistically established.** It
+   wins 5 of 7 origins (p=0.45) and *loses* at two. The single-split headline
+   below overstates it.
+3. **None of it matters much economically.** Under a realistic campaign, the best
+   model earns **£9 more** than the naive baseline on a £41.8k campaign.
+4. **Where models genuinely differ is calibration, not ranking** — and that only
+   shows up once you make an actual decision.
+
+---
+
+## Headline leaderboard (single split)
 
 | Model | MAE | RMSE | Spearman | Top-10% capture | Pred/Actual |
 |---|---|---|---|---|---|
-| GBM Tweedie (+ segments) | 987 | 5106 | **0.642** | **0.619** | 0.89 |
+| GBM Tweedie (+ segments) | 987 | 5106 | **0.642** | **0.619** | **0.89** |
 | GBM Tweedie (no segments) | 989 | 5138 | 0.639 | 0.618 | 0.89 |
-| **baseline: past 12m revenue** | 1156 | 4462 | **0.615** | **0.607** | 1.34 |
+| **baseline: past 12m revenue** | 1156 | 4462 | 0.615 | 0.607 | 1.34 |
 | baseline: RFM freq × monetary | 1266 | 4409 | 0.603 | 0.602 | 1.41 |
 | BG/NBD + Gamma-Gamma | 1248 | 4013 | 0.602 | 0.601 | 1.38 |
 | baseline: annualised run-rate | 2728 | 8508 | 0.493 | 0.535 | 2.59 |
 | baseline: predict zero | 1523 | 8092 | — | 0.133 | 0.00 |
 
-Perfect-foresight top-decile capture (the ceiling) is **0.692**.
+Perfect-foresight top-decile capture (the ceiling) is **0.692** — past revenue
+alone already reaches 0.607 of it, so the available headroom is small.
 
-**BG/NBD + Gamma-Gamma does not beat "assume next year looks like last year."**
-It ranks customers slightly *worse* (Spearman 0.602 vs 0.615) and captures
-marginally less revenue in the top decile (0.601 vs 0.607). The supervised GBM
-wins, but by 0.027 Spearman over a one-line baseline — and it needs labels the
-probabilistic model never sees.
+## Rolling-origin validation — where the headline gets corrected
 
-The honest read: on this dataset, **ranking headroom above "past revenue" is
-small**. Past revenue already captures 0.607 of a 0.692 ceiling. Where the models
-earn their keep is *calibration of level*, not ranking — see below.
+One split cannot distinguish a real 0.027 Spearman edge from noise, so the whole
+comparison is re-run at 7 origin dates (`python run_validation.py`). Because
+origins differ in difficulty, models are compared **paired within each origin**.
 
-## Where the models actually differ
+**365-day horizon:**
 
-Ranking is nearly tied; absolute accuracy is not.
+| Challenger vs `past 12m revenue` | mean Δ Spearman | range | wins | sign-test p |
+|---|---|---|---|---|
+| GBM Tweedie | +0.0094 | −0.0031 … +0.0259 | 5/7 | 0.45 |
+| BG/NBD + Gamma-Gamma | −0.0181 | −0.0274 … −0.0130 | **0/7** | **0.016** |
 
-- **Past-12m-revenue over-forecasts by 34%** (Pred/Actual 1.34). It has no concept
-  of churn, so it bills every lapsed customer at full historical value.
-- **BG/NBD over-forecasts by 38%**, and predicts **21,233 transactions against
-  13,754 actual (1.54×)**.
-- **The GBM lands at 0.89** — the only model roughly calibrated in absolute terms.
+Two things follow, and they point in opposite directions:
 
-If you need a number to put in a budget, that gap matters more than the Spearman
-tie. If you only need a ranked contact list, the baseline is genuinely competitive
-and the extra machinery is hard to justify.
+- **BG/NBD's deficit is consistent.** It never once beat the naive baseline. That
+  is a much firmer claim than the single split supported.
+- **The GBM's edge is not.** Its single-split advantage of +0.027 sits at the very
+  top of the rolling range (max +0.0259) — the headline split happens to be the
+  *most favourable origin the GBM gets*. Honest reading: the GBM is probably a
+  little better, and the data cannot presently prove it.
 
-### Why BG/NBD over-forecasts here
+At a **180-day horizon** BG/NBD recovers (mean +0.0105, 3/7 wins) — its
+over-forecasting bias compounds with horizon length, which is consistent with the
+immortality artifact described below.
 
-Mean P(alive) is 0.967, against an actual 62.9% return rate. The cause is
-structural, not a fitting error:
+> **Caveat that must travel with these numbers:** with a 365-day horizon and
+> origins 32 days apart, adjacent holdout windows share **333 of 365 days**. The
+> origins are nowhere near independent, so the effective sample size is far below
+> 7 and the sign-test p-values are optimistic. This is a stability check, not a
+> confidence interval. Two years of data cannot support a better one.
+
+## Why BG/NBD over-forecasts
+
+Mean P(alive) is 0.967 against an actual 62.9% return rate, and it predicts
+**21,233 transactions against 13,754 actual (1.54×)**. The cause is structural:
 
 > **BG/NBD only permits dropout immediately after a purchase.** A customer with
-> zero repeat purchases has therefore never had an opportunity to drop out, and
-> the model assigns them **P(alive) = 1.0 exactly** — all 1,417 of them, 33% of
-> the cohort. See `reports/figures/03_palive_limitation.png`.
+> zero repeat purchases has never had an opportunity to drop out, so the model
+> assigns them **P(alive) = 1.0 exactly** — all 1,417 of them, 33% of the cohort.
+> (`reports/figures/03_palive_limitation.png`)
 
-Two further caveats worth stating plainly:
+Two further caveats:
 
 - **Gamma-Gamma's independence assumption is violated.** It requires spend to be
   independent of purchase frequency; measured Spearman correlation is **+0.194**,
-  well above the ~0.1 rule of thumb. Spend estimates are biased upward for
-  frequent buyers.
+  well above the ~0.1 rule of thumb. Spend is biased upward for frequent buyers.
 - **`penalizer_coef` must be 0.** `lifetimes` shrinks *all* parameters toward
-  zero, including `b`. Any penalizer > 0 drives `b` below 1, which makes the
+  zero, including `b`. Any penalizer > 0 drives `b` below 1, making the
   hypergeometric term's `c` parameter (`a + b + x − 1`) negative for `x = 0` and
-  silently returns **NaN for every one-time buyer**. This is a real trap — the
-  default `penalizer_coef=0.01` used in most tutorials produces NaN for a third
-  of this cohort.
+  **silently returning NaN for every one-time buyer**. The `penalizer_coef=0.01`
+  used in most tutorials NaNs a third of this cohort. There is a regression test
+  pinning this.
+
+## The decision: who do we contact?
+
+A Spearman score is not a decision. Scenario: 40% gross margin, £3.00 per
+contact, 2% assumed uplift → **break-even at £375 of predicted value**.
+
+**Threshold rule** — contact iff `predicted × margin × uplift > cost`. This
+consumes the *level* of predictions, so miscalibration is punished:
+
+| Policy | Contacted | Profit | Oracle profit | Cost of miscalibration |
+|---|---|---|---|---|
+| GBM Tweedie | **57.3%** | £41,679 | £41,820 | £141 |
+| past 12m revenue | 68.5% | £41,563 | £41,811 | £249 |
+| BG/NBD + Gamma-Gamma | **82.5%** | £40,985 | £41,257 | £273 |
+
+BG/NBD's 1.38× over-forecast makes it mail **82.5% of the cohort** when the
+profit-optimal depth is 56%. That is the over-forecasting bias converted into
+wasted postage — and it is the only place in this project where the models differ
+in a way anyone would notice.
+
+**Top-k rule** (ranking only) shows how little separates them otherwise: GBM
+£41,820 vs past-revenue £41,811. **A £9 difference on a £41.8k campaign.**
+Targeting at all is worth ~£2.3k over contacting everyone; choosing the
+sophisticated model over the naive one is worth almost nothing.
+
+A `value-at-risk` policy (predicted value × P(churn), AUC 0.786) is included and
+**earns less** (£40,723) — deliberately. It concentrates budget on likely
+churners, which is where a retention campaign *should* act, but the evaluation
+rewards realised revenue, and churners by definition generate little. Resolving
+that tension needs uplift, not value.
+
+### The causal limitation, stated plainly
+
+This is **not uplift modelling**. Uplift is the *incremental* revenue caused by
+contacting someone, identifiable only with a randomised treatment arm. Online
+Retail II has no treatment variable, so no method applied to it can recover
+uplift. Margin, cost, and uplift are **assumed scenario parameters**; only the
+realised revenue inside the contacted set is measured. `sensitivity()` sweeps
+them, and the optimal contact depth ranges from **39% to 97%** across plausible
+values — the unmeasured parameters move the decision far more than the model
+choice does. The honest recommendation is to run an experiment before spending.
 
 ## Method
 
-**Temporal split, not a random one.** Calibration is all history up to
-**2010-12-09**; the holdout is the following **365 days**. Every feature is
-computed strictly inside the calibration window; the target is strictly outside
-it. Cohort = the 4,299 customers with ≥1 calibration purchase. One-time buyers are
-deliberately kept — dropping them would inflate every metric by removing the
-customers who are hardest to predict.
+**Temporal split, not random.** Calibration is all history to **2010-12-09**;
+holdout is the following **365 days**. Features come strictly from inside the
+calibration window, the target strictly from outside. Cohort = the 4,299
+customers with ≥1 calibration purchase. One-time buyers are deliberately kept —
+dropping them inflates every metric by removing the hardest customers.
 
-**Cleaning** (797,700 of 1,067,371 rows kept): drop 34,335 exact duplicates,
-235,151 rows with no customer ID, admin/fee stock codes, and non-positive prices.
-Returns are **kept** and net revenue down (−1,083,170 total) rather than being
+**Cleaning** (797,700 of 1,067,371 rows kept): 34,335 exact duplicates, 235,151
+rows with no customer ID, admin/fee stock codes, and non-positive prices are
+dropped. Returns are **kept** and net revenue down (−£1,083,170) rather than
 dropped, since a customer who returns everything has no lifetime value; they are
 flagged so they never count as purchase events.
 
-**Metrics.** The target is zero-inflated and severely right-skewed — the top decile
-holds 69% of holdout revenue — so RMSE alone is dominated by a handful of whales.
-Reported together: MAE/RMSE (absolute error), Spearman (ranking, which drives
-targeting), top-decile capture (the metric a marketing budget cares about), and
-Pred/Actual (level calibration).
+**Metrics.** The target is zero-inflated and severely right-skewed — the top
+decile holds 69% of holdout revenue — so RMSE alone is dominated by whales.
+Reported together: MAE/RMSE, Spearman (ranking), top-decile capture (what a
+budget cares about), Pred/Actual (level calibration).
 
-**One asymmetry to keep in mind.** BG/NBD and Gamma-Gamma are fit on calibration
-data only and never see a holdout label. The GBM is supervised, so it is evaluated
-out-of-fold on 5-fold CV. The comparison is therefore *generous to the GBM* — in
-production it would need a prior period's labels to train on, while the
-probabilistic model would not.
+**One asymmetry.** BG/NBD and Gamma-Gamma never see a holdout label. The GBM is
+supervised and evaluated out-of-fold. The comparison is **generous to the GBM** —
+in production it needs a prior period's labels; the probabilistic model does not.
 
 ## Segmentation as a component
 
-Pure unsupervised segmentation is weak as a standalone project: silhouette scores
-tell you clusters are geometrically tidy, not that they mean anything. Here it is
-subordinate to the LTV task and judged by an external criterion — **do segments
-formed on calibration data separate on holdout outcomes they never saw?**
-
-k-means (k=4) on log-transformed RFM:
+Pure unsupervised segmentation is weak standalone: silhouette says clusters are
+tidy, not that they mean anything. Here it is judged by an external criterion —
+**do segments built on calibration data separate on holdout outcomes they never
+saw?**
 
 | Cluster | n | Recency | Orders | Retention (holdout) | % of future revenue |
 |---|---|---|---|---|---|
@@ -114,26 +174,29 @@ k-means (k=4) on log-transformed RFM:
 | C2 | 897 | 17d | 2 | 62.9% | 6.9% |
 | C3 | 1462 | 175d | 1 | **38.0%** | 5.2% |
 
-The separation is real (ANOVA F=103.1, p≈2e-64; a **57.2 pp** retention spread
-between best and worst segment) but **η² on holdout revenue is only 0.067** —
-segment membership alone explains under 7% of future-revenue variance.
+Separation is real (ANOVA F=103.1, p≈2e-64; **57.2 pp** retention spread) but
+**η² on holdout revenue is only 0.067** — segment alone explains under 7% of
+future-revenue variance. And the decisive test: **adding cluster labels and RFM
+scores to the GBM moved Spearman 0.639 → 0.642.** Essentially nothing.
 
-And the decisive test: **adding cluster labels and RFM scores to the GBM moved
-Spearman from 0.639 to 0.642.** Essentially nothing. Segmentation here is a useful
-*communication* device — "C0 is 17% of customers and 66% of next year's revenue"
-is a sentence an executive can act on — but it is not a source of predictive
-signal beyond the raw behavioural features it is derived from. That is the honest
-finding, and it is why this is a section rather than a repo.
+Segmentation here is a *communication* device — "C0 is 17% of customers and 66% of
+next year's revenue" is a sentence an executive can act on — not a source of
+predictive signal beyond the features it is derived from. Hence a section, not a
+repo.
 
 ## Running it
 
 ```bash
 pip install -r requirements.txt
-python run_pipeline.py
+
+python run_pipeline.py      # research: clean -> segment -> model -> evaluate -> decide
+python run_validation.py    # rolling-origin stability check (~4 min)
+python train.py             # fit and persist a scoring artifact
+python score.py --as-of 2011-12-09   # score a cohort, no labels needed
+pytest                      # 41 tests; -m "not slow" skips the dataset-backed ones
 ```
 
-The raw `.xlsx` (45 MB) auto-downloads on first run to `data/raw/` and is cached
-as parquet. Full run takes ~2 minutes.
+The raw `.xlsx` (45 MB) auto-downloads on first run and is cached as parquet.
 
 ## Layout
 
@@ -142,42 +205,58 @@ src/config.py         paths, split dates, cleaning rules
 src/data.py           load + clean, with a per-rule drop log
 src/features.py       temporal split, BG/NBD summary table, 34 ML features
 src/segmentation.py   RFM scoring, k-means, holdout-based validation
-src/models.py         baselines, BG/NBD + Gamma-Gamma, Tweedie GBM
+src/models.py         baselines, BG/NBD + Gamma-Gamma, Tweedie GBM, churn model
 src/evaluate.py       metrics, leaderboard, gains tables
+src/validation.py     rolling-origin, paired per-origin comparison
+src/economics.py      campaign profit, threshold rule, sensitivity
 src/viz.py            report figures
-run_pipeline.py       end-to-end entrypoint
-reports/              leaderboard, per-customer predictions, segment profile
-reports/figures/      4 figures
+run_pipeline.py       research entrypoint (needs labels; looks backwards)
+run_validation.py     rolling-origin entrypoint
+train.py / score.py   production entrypoints (score needs no labels)
+tests/                41 tests, leakage-focused
 ```
 
-`reports/customer_predictions.csv` carries per-customer `clv_btyd`, `clv_gbm`,
-`p_alive`, `cluster`, `rfm_segment`, and the realised holdout revenue.
+`train.py` / `score.py` are deliberately split from `run_pipeline.py`: the
+research path can only look backwards because it needs labels, while the scoring
+path must work on customers whose future has not happened. `score.py` enforces
+the persisted feature schema and fails loudly on mismatch, which is the classic
+silent train/serve skew bug.
 
 ## Two implementation details worth flagging
 
 **Gamma-Gamma's `monetary_value` must be the mean of *repeat* transactions**, not
 all transactions. The model conditions on repeat purchases; including the first
-order biases the spend estimate. Commonly botched.
+order biases the spend estimate. Commonly botched; there is a test for it.
 
 **CLV is computed as `E[transactions] × E[order value]` directly**, over a horizon
-that exactly matches the 365-day holdout, rather than via
-`customer_lifetime_value()`. That function works in months with an implied
-discount rate, which would silently misalign the prediction window against the
-evaluation window.
+matching the holdout exactly, rather than via `customer_lifetime_value()` — which
+works in months with an implied discount rate and would silently misalign the
+prediction window against the evaluation window.
+
+## What I chose not to build
+
+No Docker, Airflow, MLflow, feature store, or serving API. This is a batch model
+scoring ~4,300 customers against a monthly campaign cycle; a scheduled job writing
+a CSV *is* the correct architecture, and infrastructure beyond that would be
+decoration. The genuine production gaps are a scoring-time data-quality contract
+and drift monitoring on the feature distributions — both absent here, and both
+worth more than a container would be.
 
 ## Known limitations
 
-- **Single split.** One calibration/holdout boundary means no confidence interval
-  on the leaderboard gaps. The 0.027 Spearman gap between GBM and the baseline is
-  within what a different cut-off date could plausibly move.
-- **The holdout year contains a seasonal peak** the calibration window covers only
-  once; a rolling-origin evaluation would be more robust.
+- **Rolling origins overlap heavily** (333/365 days at the headline horizon), so
+  the stability check is weaker than the 7-origin count suggests. Two years of
+  data cannot do better.
 - **No margin data.** "Value" is revenue, not profit. Real CLV needs COGS.
+- **No experiment, so no uplift.** The campaign analysis prices a decision under
+  assumed parameters; it does not estimate causal effect.
 - **22% of raw rows have no customer ID** and are dropped. If those skew toward
   one-time guest buyers, the cohort is biased toward loyal customers.
-- **Gamma-Gamma is used despite its independence assumption failing** (ρ=+0.194).
-  It is reported rather than silently accepted; a fix would be a spend model with
-  frequency as a covariate.
+- **Gamma-Gamma is used despite its independence assumption failing** (ρ=+0.194),
+  reported rather than silently accepted. A fix would model spend with frequency
+  as a covariate.
+- **The holdout year contains a seasonal peak** the calibration window covers only
+  once.
 
 ## Source
 

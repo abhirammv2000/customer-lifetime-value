@@ -5,13 +5,14 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_RAW = ROOT / "data" / "raw"
 DATA_PROC = ROOT / "data" / "processed"
 REPORTS = ROOT / "reports"
+ARTIFACTS = ROOT / "artifacts"
 FIGURES = REPORTS / "figures"
 
 RAW_XLSX = DATA_RAW / "online_retail_II.xlsx"
 RAW_PARQUET = DATA_RAW / "online_retail_II.parquet"
 CLEAN_PARQUET = DATA_PROC / "transactions_clean.parquet"
 
-for _p in (DATA_RAW, DATA_PROC, REPORTS, FIGURES):
+for _p in (DATA_RAW, DATA_PROC, REPORTS, FIGURES, ARTIFACTS):
     _p.mkdir(parents=True, exist_ok=True)
 
 # --- Temporal split -------------------------------------------------------

@@ -12,9 +12,15 @@ import pandas as pd
 from . import config as C
 
 
-def split_windows(df: pd.DataFrame):
-    calib_end = pd.Timestamp(C.CALIB_END)
-    holdout_end = pd.Timestamp(C.HOLDOUT_END)
+def split_windows(df: pd.DataFrame, calib_end=None, horizon_days: int | None = None):
+    """Split into calibration (<= calib_end) and a horizon-length holdout.
+
+    Parameterised rather than reading the global constant so the same code
+    path serves both the headline split and rolling-origin validation.
+    """
+    calib_end = pd.Timestamp(calib_end or C.CALIB_END)
+    horizon = horizon_days or C.HOLDOUT_DAYS
+    holdout_end = calib_end + pd.Timedelta(days=horizon)
     cal = df[df.invoice_date <= calib_end].copy()
     hold = df[(df.invoice_date > calib_end) & (df.invoice_date <= holdout_end)].copy()
     return cal, hold, calib_end
@@ -154,14 +160,14 @@ def ml_features(cal: pd.DataFrame, summary: pd.DataFrame, calib_end: pd.Timestam
     return f.replace([np.inf, -np.inf], np.nan).fillna(0.0)
 
 
-def build_dataset(df: pd.DataFrame):
+def build_dataset(df: pd.DataFrame, calib_end=None, horizon_days: int | None = None):
     """End-to-end: returns (summary, features, target) aligned on customer_id.
 
     Cohort = every customer with at least one purchase in the calibration
     window. One-time buyers are deliberately retained: excluding them would
     inflate every metric by removing the customers who are hardest to predict.
     """
-    cal, hold, calib_end = split_windows(df)
+    cal, hold, calib_end = split_windows(df, calib_end, horizon_days)
     summary = rfm_summary(cal, calib_end)
     target = holdout_target(hold, summary.index)
     feats = ml_features(cal, summary, calib_end)

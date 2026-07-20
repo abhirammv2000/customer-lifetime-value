@@ -13,7 +13,7 @@ import warnings
 import numpy as np
 import pandas as pd
 from lifetimes import BetaGeoFitter, GammaGammaFitter
-from sklearn.model_selection import KFold
+from sklearn.model_selection import KFold, StratifiedKFold
 
 from . import config as C
 
@@ -33,20 +33,20 @@ def baseline_past_revenue(summary: pd.DataFrame) -> np.ndarray:
     return summary.revenue_cal.clip(lower=0).to_numpy()
 
 
-def baseline_annualised_rate(summary: pd.DataFrame) -> np.ndarray:
+def baseline_annualised_rate(summary: pd.DataFrame, horizon: int = HORIZON) -> np.ndarray:
     """Spend-per-day-of-tenure, extrapolated over the horizon.
 
     Corrects `past_revenue` for customers observed only briefly, but has no
     concept of churn, so it wildly over-predicts recent one-time buyers.
     """
     rate = summary.revenue_cal.clip(lower=0) / summary["T"].clip(lower=1)
-    return (rate * HORIZON).to_numpy()
+    return (rate * horizon).to_numpy()
 
 
-def baseline_freq_x_monetary(summary: pd.DataFrame) -> np.ndarray:
+def baseline_freq_x_monetary(summary: pd.DataFrame, horizon: int = HORIZON) -> np.ndarray:
     """Classic RFM expected value, ignoring the probability of churn."""
     per_day = summary.frequency / summary["T"].clip(lower=1)
-    return (per_day * HORIZON * summary.monetary_value).to_numpy()
+    return (per_day * horizon * summary.monetary_value).to_numpy()
 
 
 # --------------------------------------------------------------------------
@@ -189,3 +189,32 @@ def fit_predict_gbm_oof(
 
     imp = pd.Series(importances, index=X.columns).sort_values(ascending=False)
     return oof, imp
+
+
+def fit_predict_churn_oof(X: pd.DataFrame, y_active: np.ndarray, n_splits: int = 5,
+                          seed: int = C.RANDOM_STATE):
+    """Out-of-fold P(customer does NOT return in the holdout window).
+
+    A second model answering a different question from the value regressor:
+    not "how much will they spend" but "will they come back at all". The
+    targeting layer needs both, because a retention budget belongs where value
+    is high AND at risk.
+    """
+    import lightgbm as lgb
+    from sklearn.metrics import roc_auc_score
+
+    oof = np.zeros(len(X))
+    skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+
+    for tr, va in skf.split(X, y_active):
+        model = lgb.LGBMClassifier(
+            n_estimators=600, learning_rate=0.03, num_leaves=15,
+            min_child_samples=40, subsample=0.8, subsample_freq=1,
+            colsample_bytree=0.8, reg_lambda=5.0, random_state=seed, verbose=-1,
+        )
+        model.fit(X.iloc[tr], y_active[tr], eval_set=[(X.iloc[va], y_active[va])],
+                  eval_metric="auc", callbacks=[lgb.early_stopping(50, verbose=False)])
+        oof[va] = model.predict_proba(X.iloc[va])[:, 1]
+
+    auc = float(roc_auc_score(y_active, oof))
+    return 1.0 - oof, auc  # return P(churn), not P(active)
