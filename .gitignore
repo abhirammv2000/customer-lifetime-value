@@ -1,0 +1,23 @@
+# Data — raw source is 45MB and re-downloadable; processed is derived.
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Model artifacts are reproducible from train.py; keep the dir, not the blobs.
+artifacts/*
+!artifacts/.gitkeep
+
+# Generated outputs. Figures are committed (they're the report); CSVs are not.
+reports/*.csv
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+.env
+.DS_Store
+.vscode/
+.idea/
