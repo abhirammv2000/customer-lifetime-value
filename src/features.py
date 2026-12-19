@@ -109,7 +109,7 @@ def ml_features(cal: pd.DataFrame, summary: pd.DataFrame, calib_end: pd.Timestam
     f["revenue_cal"] = summary.revenue_cal
     f["n_orders_cal"] = summary.n_orders_cal
 
-    # Days since last purchase — the single strongest churn signal.
+    # Days since last purchase: the single strongest churn signal.
     f["days_since_last"] = (calib_end - summary.last_purchase).dt.days.astype(float)
     # Fraction of their observed life the customer has been dormant.
     f["dormancy_ratio"] = f.days_since_last / f["T"].clip(lower=1)

@@ -1,4 +1,4 @@
-# Data — raw source is 45MB and re-downloadable; processed is derived.
+# Data: raw source is 45MB and re-downloadable, processed is derived.
 data/raw/*
 data/processed/*
 !data/raw/.gitkeep

@@ -2,9 +2,9 @@
 
 An important asymmetry to keep in mind when reading the leaderboard:
 BG/NBD and Gamma-Gamma are fit on calibration data ONLY and never see a
-holdout label. The GBM is supervised — it needs holdout labels to train, so it
-is evaluated out-of-fold. The comparison is therefore generous to the GBM, and
-in a live deployment the GBM would need a prior period's labels to train on.
+holdout label. The GBM is supervised, needs holdout labels to train, and is
+evaluated out-of-fold. The comparison is therefore generous to the GBM: in
+production it would need a prior period's labels to train on.
 """
 from __future__ import annotations
 
@@ -58,9 +58,9 @@ def fit_bgnbd(summary: pd.DataFrame, penalizer: float = 0.0) -> BetaGeoFitter:
     penalizer=0 is deliberate. lifetimes' penalizer shrinks ALL parameters
     toward zero, including b. Any penalizer > 0 here drives b below 1, which
     makes the hypergeometric term's c parameter (a + b + x - 1) negative for
-    x = 0 customers and returns NaN for every one-time buyer — a third of this
+    x = 0 customers and returns NaN for every one-time buyer, a third of this
     cohort. The unpenalised fit is well-conditioned (b ~ 3.06) and produces no
-    NaN. See `bgnbd_diagnostics` for the fit's real weaknesses.
+    NaN. See `bgnbd_diagnostics` for the fit's remaining weaknesses.
     """
     bgf = BetaGeoFitter(penalizer_coef=penalizer)
     bgf.fit(summary.frequency, summary.recency, summary["T"])
@@ -74,7 +74,7 @@ def fit_bgnbd(summary: pd.DataFrame, penalizer: float = 0.0) -> BetaGeoFitter:
 
 
 def bgnbd_diagnostics(summary: pd.DataFrame, bgf, btyd: pd.DataFrame, target: pd.DataFrame) -> dict:
-    """Aggregate calibration checks. These are the model's honest weak points.
+    """Aggregate calibration checks. These are the model's known weak points.
 
     P(alive) is reported split by one-time vs repeat buyers because BG/NBD
     assigns P(alive) = 1.0 to EVERY one-time buyer by construction: the model

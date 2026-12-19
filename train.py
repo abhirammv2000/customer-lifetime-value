@@ -72,7 +72,7 @@ def train(as_of: str, horizon: int = C.HOLDOUT_DAYS, k_clusters: int = 4) -> dic
     X["rfm_score"] = seg.rfm_scores(rfm).rfm_score.reindex(X.index).astype(float)
 
     # Refit on ALL rows for the shipped model. The out-of-fold predictions are
-    # for honest evaluation; a deployed model should use every label it has.
+    # only for evaluation; a deployed model should use every label it has.
     import lightgbm as lgb
     value_model = lgb.LGBMRegressor(
         objective="tweedie", tweedie_variance_power=1.5, n_estimators=600,

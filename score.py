@@ -1,6 +1,6 @@
 """Score a customer cohort as of a date, using a persisted artifact.
 
-No labels required — this is the path that would run on a schedule in
+No labels required. This is the path that would run on a schedule in
 production, against customers whose future has not happened yet.
 
     python score.py --as-of 2011-12-09
@@ -52,7 +52,7 @@ def score(as_of: str, artifact: dict, horizon: int | None = None) -> pd.DataFram
     """Build features as of `as_of` and apply the trained models.
 
     Note the asymmetry with training: everything up to `as_of` is calibration
-    data here, and there is no holdout at all. That is the whole point — this
+    data here, and there is no holdout at all. That is the whole point: this
     path never sees a label.
     """
     df = get_clean()

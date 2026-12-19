@@ -8,7 +8,7 @@ below are reported together on purpose:
   MAE / RMSE      absolute error, in currency units
   Spearman        do we RANK customers correctly? (ranking drives targeting)
   top-decile capture   share of true holdout revenue sitting in our predicted
-                       top 10% — the metric a marketing budget actually cares about
+                       top 10%, the metric a marketing budget cares about
   total ratio     predicted total / actual total, i.e. is the LEVEL calibrated?
                   A model can rank perfectly and still be 2x off in absolute terms.
 """

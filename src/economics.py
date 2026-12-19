@@ -1,32 +1,22 @@
 """Turn predictions into a targeting decision, and price it.
 
 A CLV model that stops at Spearman has not made a decision. This module asks
-the question a budget owner actually asks: *we can afford to contact k
-customers — which ones, and what is it worth?*
+the question a budget owner asks: we can afford to contact k customers, so
+which ones, and what is it worth?
 
-## What is measured vs. what is assumed
+MEASURED: the realised holdout revenue sitting inside the contacted set.
+ASSUMED: gross margin, cost per contact, and campaign uplift, applied as
+uniform scenario parameters rather than estimated from this dataset.
 
-MEASURED: the realised holdout revenue sitting inside the contacted set. That
-is a fact in the data, and it is what separates one ranking policy from
-another.
+This is not uplift modelling. Uplift is the incremental revenue caused by
+contacting someone, identifiable only with a randomised treatment arm. Online
+Retail II has no treatment variable, so no method applied to this data can
+recover it (`scikit-uplift` is installed but unusable here for that reason).
 
-ASSUMED: gross margin, cost per contact, and campaign uplift. These are
-scenario parameters applied uniformly, not estimates from this dataset.
-
-## The causal limitation, stated plainly
-
-This is NOT uplift modelling and must not be read as such. Uplift is the
-*incremental* revenue caused by contacting someone, which is only identifiable
-with a randomised treatment arm. Online Retail II has no treatment variable —
-every customer in it was subject to whatever marketing the business actually
-did — so no method applied to this data can recover it. (`scikit-uplift` is
-installed in the environment; it cannot be used here for exactly this reason.)
-
-The practical consequence is a real bias: ranking by predicted value targets
-customers who would have returned anyway, where a campaign has the least room
-to act. `value_at_risk_score` offers the opposite policy for comparison, and
-the honest result is that it captures LESS realised revenue — which is the
-genuine tension in retention marketing, not a defect in the code.
+Ranking by predicted value targets customers who would have returned anyway,
+where a campaign has the least room to act. `value_at_risk_score` offers the
+opposite policy for comparison and captures less realised revenue; that
+tradeoff is inherent to retention marketing, not a bug here.
 """
 from __future__ import annotations
 
@@ -40,9 +30,8 @@ import pandas as pd
 #
 # These numbers matter more than they look. At GBP 1.50 cost and 5% uplift the
 # expected gain exceeds the cost for ~all 4,299 customers, "contact everyone"
-# is optimal, and the targeting decision evaporates. Parameters where the
-# marginal customer is genuinely marginal are what make the model worth
-# having — see `sensitivity` for how hard that conclusion is leaned on.
+# is optimal, and the targeting decision evaporates. The model only earns its
+# keep when the marginal customer is actually marginal; see `sensitivity`.
 GROSS_MARGIN = 0.40
 CONTACT_COST = 3.00
 UPLIFT = 0.02
@@ -54,8 +43,8 @@ def campaign_profit(y_actual, score, k: int, margin: float = GROSS_MARGIN,
 
     revenue_in_contacted_set x margin x uplift  -  k x cost_per_contact
 
-    The first term uses ACTUAL holdout revenue, so a policy is rewarded only
-    for putting genuinely valuable customers in the contacted set.
+    The first term uses actual holdout revenue, so a policy is rewarded only
+    for putting valuable customers in the contacted set.
     """
     y_actual = np.asarray(y_actual, float)
     if k <= 0:
@@ -121,8 +110,8 @@ def threshold_policy(y_actual, pred_value, margin: float = GROSS_MARGIN,
     by 40% is unpunished. A threshold rule consumes the LEVEL: over-forecast
     and you mail people who will never pay for the stamp.
 
-    Reported against `oracle_profit` — the best any depth could have done with
-    the same ranking — so the gap isolates the cost of miscalibration from the
+    Reported against `oracle_profit`, the best any depth could have done with
+    the same ranking, so the gap isolates the cost of miscalibration from the
     cost of poor ranking.
     """
     y_actual = np.asarray(y_actual, float)
@@ -155,9 +144,9 @@ def compare_threshold_policies(y_actual, preds: dict, **kw) -> pd.DataFrame:
 def value_at_risk_score(pred_value, p_churn) -> np.ndarray:
     """Alternative policy: predicted value weighted by churn probability.
 
-    A retention budget arguably belongs where value is BOTH high and likely to
+    A retention budget arguably belongs where value is both high and likely to
     be lost. This scores that intent. It is offered for comparison, not as a
-    recommendation — see the module docstring on why its realised revenue is
+    recommendation; see the module docstring for why its realised revenue is
     expected to be lower.
     """
     return np.asarray(pred_value, float) * np.asarray(p_churn, float)
@@ -168,9 +157,8 @@ def sensitivity(y_actual, score, margins=(0.25, 0.40, 0.55),
     """Does the decision survive the assumptions being wrong?
 
     If the optimal contact depth swings wildly across plausible margin/uplift
-    values, the model is not the binding constraint — the unmeasured
-    parameters are, and the honest recommendation is to run an experiment
-    before spending anything.
+    values, the model is not the binding constraint, the unmeasured
+    parameters are. Run an experiment before spending anything.
     """
     rows = []
     for m in margins:

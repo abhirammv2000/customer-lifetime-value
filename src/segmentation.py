@@ -9,7 +9,7 @@ is judged by an external criterion instead:
      never saw (future revenue, retention rate)?
   2. Does segment membership add predictive signal to the LTV model?
 
-(1) is the honest test. A clustering that scores well on silhouette but whose
+(1) is the test that matters. A clustering that scores well on silhouette but whose
 segments all show the same future retention rate is decoration.
 """
 from __future__ import annotations
@@ -95,7 +95,7 @@ def fit_kmeans(rfm: pd.DataFrame, k: int) -> pd.Series:
     km = KMeans(n_clusters=k, n_init=20, random_state=C.RANDOM_STATE).fit(X)
     labels = pd.Series(km.labels_, index=rfm.index, name="cluster")
     # Relabel clusters by mean monetary value so cluster 0 is always the most
-    # valuable — otherwise labels shuffle between runs and profiles are unreadable.
+    # valuable. Otherwise labels shuffle between runs and profiles are unreadable.
     order = rfm.groupby(labels).monetary_total.mean().sort_values(ascending=False).index
     remap = {old: new for new, old in enumerate(order)}
     return labels.map(remap)

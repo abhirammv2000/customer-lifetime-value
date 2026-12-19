@@ -4,7 +4,7 @@ Palette is the validated 3-slot categorical set (blue/green/magenta), checked
 with the dataviz validator at all-pairs in light mode: worst CVD dE 13.0,
 worst normal-vision dE 27.5. Magenta sits below 3:1 on the surface, so the
 relief rule applies and every series carries a direct label as well as a
-legend — identity is never colour-alone.
+legend, so identity is never colour-alone.
 """
 from __future__ import annotations
 
@@ -73,8 +73,8 @@ def fig_gains(y, preds: dict, name="01_cumulative_gains.png") -> None:
     ax.plot([0, 1], [0, 1], color=BASELINE, lw=1.5, ls=":", zorder=1)
     ax.text(0.62, 0.56, "random", color=MUTED, fontsize=8.5, rotation=31)
 
-    # The three curves very nearly coincide, so direct labels are staggered
-    # across x with leader lines — placing them all at one depth collides.
+    # The three curves nearly coincide, so direct labels are staggered
+    # across x with leader lines. Placing them all at one depth collides.
     anchors = [(0.62, (20, -26)), (0.30, (-30, 30)), (0.46, (10, -34))]
     for (label, p), col, (xi, off) in zip(preds.items(), [S1, S2, S3], anchors):
         order = np.argsort(-np.asarray(p))
@@ -96,7 +96,7 @@ def fig_gains(y, preds: dict, name="01_cumulative_gains.png") -> None:
     ax.set_ylabel("share of actual holdout revenue captured")
     ax.legend(frameon=False, loc="lower right", fontsize=9, labelcolor=INK_2)
     _finish(ax, "Targeting the top decile captures ~62% of next year's revenue",
-            "365-day holdout — and three very different models rank customers almost identically")
+            "365-day holdout, and three very different models rank customers almost identically")
     _save(fig, name)
 
 
@@ -113,7 +113,7 @@ def fig_segments(profile: pd.DataFrame, name="02_segment_validation.png") -> Non
         a1.text(i, v + 1.5, f"{v:.0f}%", ha="center", color=INK_2, fontsize=9, fontweight="600")
     a1.set_ylabel("% returning in holdout")
     a1.set_ylim(0, max(profile["retention_rate_%"]) * 1.18)
-    _finish(a1, "Retention rate by segment", "holdout window — unseen by the clustering")
+    _finish(a1, "Retention rate by segment", "holdout window, unseen by the clustering")
 
     a2.bar(idx, profile["pct_of_future_rev"], color=cols, width=0.62, zorder=3)
     for i, v in enumerate(profile["pct_of_future_rev"]):
@@ -146,7 +146,7 @@ def fig_palive(summary: pd.DataFrame, btyd: pd.DataFrame, name="03_palive_limita
 def fig_calibration(y, preds: dict, name="04_decile_calibration.png") -> None:
     """Predicted vs actual mean revenue per predicted decile (level check)."""
     fig, ax = plt.subplots(figsize=(7.0, 4.8))
-    # Axis limits come from the plotted decile means, not from raw y — a single
+    # Axis limits come from the plotted decile means, not from raw y. A single
     # whale would otherwise stretch the scale over two empty decades.
     extent: list[float] = []
     for (label, p), col in zip(preds.items(), [S1, S2, S3]):

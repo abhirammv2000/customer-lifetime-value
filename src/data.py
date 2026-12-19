@@ -26,8 +26,8 @@ def clean(df: pd.DataFrame, verbose: bool = True) -> pd.DataFrame:
     """Apply cleaning rules, logging how many rows each one removes.
 
     Returns a tidy transaction log with one row per line item and a
-    `revenue` column. Return/cancellation lines are KEPT (they net revenue
-    down, which is the honest treatment for lifetime value) but flagged via
+    `revenue` column. Return/cancellation lines are KEPT (a customer who
+    returns everything should net to low lifetime value) but flagged via
     `is_return` so they are never counted as purchase events.
     """
     log: list[tuple[str, int]] = []
