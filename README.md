@@ -1,5 +1,7 @@
 # Customer Lifetime Value: UCI Online Retail II
 
+[![CI](https://github.com/abhirammv2000/customer-lifetime-value/actions/workflows/ci.yml/badge.svg)](https://github.com/abhirammv2000/customer-lifetime-value/actions/workflows/ci.yml)
+
 Predict the revenue each customer generates over the **next 365 days**, decide
 who to contact with it, and check whether any of it beats the trivial thing a
 business already does. RFM segmentation is included as a *component*, not a
@@ -68,7 +70,7 @@ At a **180-day horizon** BG/NBD recovers (mean +0.0105, 3/7 wins). Its
 over-forecasting bias compounds with horizon length, consistent with the
 immortality artifact described below.
 
-> **Caveat that must travel with these numbers:** with a 365-day horizon and
+> **Read these numbers with this caveat:** with a 365-day horizon and
 > origins 32 days apart, adjacent holdout windows share **333 of 365 days**. The
 > origins are nowhere near independent, so the effective sample size is far below
 > 7 and the sign-test p-values are optimistic. This is a stability check, not a
@@ -99,7 +101,7 @@ Two further caveats:
 ## The decision: who do we contact?
 
 A Spearman score is not a decision. Scenario: 40% gross margin, £3.00 per
-contact, 2% assumed uplift → **break-even at £375 of predicted value**.
+contact, 2% assumed uplift, so **break-even at £375 of predicted value**.
 
 **Threshold rule:** contact iff `predicted × margin × uplift > cost`. This
 consumes the *level* of predictions, so miscalibration is punished:
@@ -176,12 +178,12 @@ saw?**
 
 The separation holds up (ANOVA F=103.1, p≈2e-64; **57.2 pp** retention spread),
 but **η² on holdout revenue is only 0.067**: segment alone explains under 7% of
-future-revenue variance. The decisive test: **adding cluster labels and RFM
-scores to the GBM moved Spearman 0.639 → 0.642.** Essentially nothing.
+future-revenue variance. The test that settles it: **adding cluster labels and RFM
+scores to the GBM moved Spearman from 0.639 to 0.642.** That is almost nothing.
 
 Segmentation here is a *communication* device. "C0 is 17% of customers and 66%
 of next year's revenue" is a sentence an executive can act on, not a source of
-predictive signal beyond the features it is derived from. Hence a section, not
+predictive signal beyond the features it is derived from. So it gets a section, not
 a repo.
 
 ## Running it
@@ -222,11 +224,11 @@ path must work on customers whose future has not happened. `score.py` enforces
 the persisted feature schema and fails loudly on mismatch, which is the classic
 silent train/serve skew bug.
 
-## Two implementation details worth flagging
+## Two implementation details
 
 **Gamma-Gamma's `monetary_value` must be the mean of *repeat* transactions**, not
 all transactions. The model conditions on repeat purchases; including the first
-order biases the spend estimate. Commonly botched; there is a test for it.
+order biases the spend estimate. It is easy to get wrong, and there is a test for it.
 
 **CLV is computed as `E[transactions] × E[order value]` directly**, over a
 horizon matching the holdout exactly, rather than via `customer_lifetime_value()`,
@@ -237,8 +239,8 @@ the prediction window against the evaluation window.
 
 No Docker, Airflow, MLflow, feature store, or serving API. This is a batch model
 scoring ~4,300 customers against a monthly campaign cycle; a scheduled job writing
-a CSV *is* the correct architecture, and infrastructure beyond that would be
-decoration. The real production gaps are a scoring-time data-quality contract
+a CSV *is* the correct architecture, and more infrastructure
+would add nothing. The real production gaps are a scoring-time data-quality contract
 and drift monitoring on the feature distributions, both absent here, and both
 worth more than a container would be.
 
