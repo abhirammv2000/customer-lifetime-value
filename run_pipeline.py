@@ -42,7 +42,6 @@ def main() -> None:
     print(f"  holdout revenue      : {y.sum():,.0f}  (mean {y.mean():,.0f}, median {np.median(y):,.0f})")
     print(f"  top decile holds     : {ev.decile_capture(y, y) * 100:.1f}% of holdout revenue")
 
-    # ---------------------------------------------------------------- 3
     banner("3. SEGMENTATION (component of the LTV model)")
     rfm = seg.rfm_table(summary, calib_end)
     scored = seg.rfm_scores(rfm)
@@ -73,7 +72,6 @@ def main() -> None:
     named["pct_of_future_rev"] = named.total_holdout_rev / named.total_holdout_rev.sum() * 100
     print(named.round(1).to_string())
 
-    # ---------------------------------------------------------------- 4
     banner("4. BG/NBD + GAMMA-GAMMA")
     bgf = M.fit_bgnbd(summary)
     print(bgf.summary.round(3).to_string())
@@ -81,7 +79,7 @@ def main() -> None:
     ggf, rho, rep = M.fit_gamma_gamma(summary)
     print(f"\nGamma-Gamma fit on {len(rep):,} repeat buyers")
     print(ggf.summary.round(3).to_string())
-    print(f"\nAssumption check - Spearman corr(frequency, monetary_value) = {rho:+.3f}")
+    print(f"\nAssumption check: Spearman corr(frequency, monetary_value) = {rho:+.3f}")
     print("  Gamma-Gamma assumes these are independent; |rho| < ~0.1 is acceptable.")
 
     btyd = M.predict_bgnbd_gg(summary, bgf, ggf)
@@ -97,7 +95,6 @@ def main() -> None:
     print(f"  implied return rate       : {dg['implied_return_rate'] * 100:.1f}% "
           f"vs {dg['actual_return_rate'] * 100:.1f}% actual")
 
-    # ---------------------------------------------------------------- 5
     banner("5. SUPERVISED GBM (Tweedie, out-of-fold)")
     X = feats.copy()
     X["cluster"] = labels.reindex(X.index).astype(float)
@@ -110,7 +107,6 @@ def main() -> None:
     X_nc = X.drop(columns=["cluster", "rfm_score"])
     oof_nc, _ = M.fit_predict_gbm_oof(X_nc, y)
 
-    # ---------------------------------------------------------------- 6
     banner("6. LEADERBOARD")
     results = [
         ev.evaluate(y, M.baseline_zero(summary), "baseline: predict zero"),
@@ -126,12 +122,11 @@ def main() -> None:
     print(f"\nTop-decile capture ceiling (perfect foresight): {results[0]['top10_ceiling']:.3f}")
     print("Pred/Actual is a LEVEL check: 1.0 = correctly calibrated in absolute terms.")
 
-    print("\nGains table - BG/NBD + Gamma-Gamma:")
+    print("\nGains table, BG/NBD + Gamma-Gamma:")
     print(ev.gains_table(y, btyd.clv.to_numpy()).to_string())
-    print("\nGains table - GBM Tweedie (+ segments):")
+    print("\nGains table, GBM Tweedie (+ segments):")
     print(ev.gains_table(y, oof).to_string())
 
-    # ---------------------------------------------------------------- 7
     banner("7. THE DECISION: WHO DO WE CONTACT, AND IS IT WORTH IT?")
     p_churn, auc = M.fit_predict_churn_oof(X, target.active_holdout.to_numpy())
     print(f"Churn propensity model (needed for the value-at-risk policy): AUC {auc:.3f}")
@@ -158,7 +153,6 @@ def main() -> None:
     print("\n--- Sensitivity of the GBM policy to the assumed parameters ---")
     print(econ.sensitivity(y, oof).to_string(index=False))
 
-    # ---------------------------------------------------------------- 8
     banner("8. PERSIST")
     preds = pd.DataFrame({
         "clv_btyd": btyd.clv, "p_alive": btyd.p_alive,

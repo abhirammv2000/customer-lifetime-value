@@ -20,9 +20,7 @@ from . import config as C
 HORIZON = C.HOLDOUT_DAYS
 
 
-# --------------------------------------------------------------------------
 # Baselines
-# --------------------------------------------------------------------------
 def baseline_zero(summary: pd.DataFrame) -> np.ndarray:
     """Predict nobody comes back. Sets the floor MAE that any model must beat."""
     return np.zeros(len(summary))
@@ -49,9 +47,7 @@ def baseline_freq_x_monetary(summary: pd.DataFrame, horizon: int = HORIZON) -> n
     return (per_day * horizon * summary.monetary_value).to_numpy()
 
 
-# --------------------------------------------------------------------------
 # Buy-Till-You-Die
-# --------------------------------------------------------------------------
 def fit_bgnbd(summary: pd.DataFrame, penalizer: float = 0.0) -> BetaGeoFitter:
     """Fit BG/NBD.
 
@@ -144,9 +140,7 @@ def predict_bgnbd_gg(summary: pd.DataFrame, bgf, ggf, horizon: int = HORIZON) ->
     return out
 
 
-# --------------------------------------------------------------------------
 # Supervised GBM
-# --------------------------------------------------------------------------
 def fit_predict_gbm_oof(
     X: pd.DataFrame, y: np.ndarray, n_splits: int = 5, seed: int = C.RANDOM_STATE
 ):
